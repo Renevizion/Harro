@@ -182,40 +182,5 @@ export class Player {
         }
     }
 
-    // ── draw boost meter ─────────────────────────────────────────────────────
-    drawBoostMeter(ctx, mx, my, w, h) {
-        const frac = this.boost / PLAYER.boostCapacity;
-        const col  = this.team === 0 ? COL.blue : COL.orange;
-        const glow = this.team === 0 ? COL.blueGlow : COL.orangeGlow;
 
-        ctx.fillStyle = 'rgba(0,0,0,0.6)';
-        ctx.roundRect(mx - 2, my - 2, w + 4, h + 4, 4);
-        ctx.fill();
-
-        ctx.fillStyle = dark(frac, col);
-        ctx.roundRect(mx, my, w, h, 3);
-        ctx.fill();
-
-        ctx.fillStyle = col;
-        ctx.roundRect(mx, my, w * frac, h, 3);
-        ctx.fill();
-
-        if (this.isBoosting) {
-            ctx.fillStyle = glow;
-            ctx.globalAlpha = 0.35;
-            ctx.roundRect(mx, my, w * frac, h, 3);
-            ctx.fill();
-            ctx.globalAlpha = 1;
-        }
-
-        // label
-        ctx.fillStyle = '#fff';
-        ctx.font = 'bold 11px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('BOOST', mx + w / 2, my + h + 14);
-
-        function dark(f, c) {
-            return 'rgba(0,0,0,0.3)';
-        }
-    }
 }
