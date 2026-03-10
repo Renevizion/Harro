@@ -1,0 +1,299 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #07090f;
+    font-family: 'Segoe UI', 'Arial', sans-serif;
+    color: #fff;
+}
+
+/* ── canvas ──────────────────────────────────────────────────────────────── */
+#gameCanvas {
+    display: block;
+    margin: auto;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    image-rendering: pixelated;
+}
+
+/* ── HUD ─────────────────────────────────────────────────────────────────── */
+#hud {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 12px 0;
+    pointer-events: none;
+    z-index: 10;
+}
+
+#scoreboard {
+    background: rgba(0, 0, 0, 0.65);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 12px;
+    padding: 6px 28px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    min-width: 220px;
+    justify-content: center;
+}
+
+#score-blue {
+    font-size: 2.2rem;
+    font-weight: 900;
+    color: #60d4ff;
+    text-shadow: 0 0 12px #3aafe0;
+    min-width: 36px;
+    text-align: right;
+}
+
+#score-orange {
+    font-size: 2.2rem;
+    font-weight: 900;
+    color: #ff9944;
+    text-shadow: 0 0 12px #e07030;
+    min-width: 36px;
+    text-align: left;
+}
+
+.score-dash {
+    font-size: 1.8rem;
+    font-weight: 700;
+    opacity: 0.5;
+}
+
+#timer {
+    font-size: 1.1rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    background: rgba(0,0,0,0.4);
+    padding: 4px 14px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.1);
+}
+
+/* ── overlays ────────────────────────────────────────────────────────────── */
+.overlay {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+}
+
+/* ── menu ────────────────────────────────────────────────────────────────── */
+#menu {
+    background: radial-gradient(ellipse at center, rgba(10,15,35,0.97) 0%, rgba(5,8,15,0.99) 100%);
+}
+
+.menu-logo {
+    font-size: 5rem;
+    font-weight: 900;
+    letter-spacing: 0.15em;
+    background: linear-gradient(135deg, #60d4ff 0%, #fff 40%, #ff9944 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    text-shadow: none;
+    margin-bottom: 4px;
+}
+
+.menu-sub {
+    font-size: 1.1rem;
+    letter-spacing: 0.35em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.4);
+    margin-bottom: 36px;
+}
+
+.menu-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 280px;
+    margin-bottom: 44px;
+}
+
+.btn {
+    padding: 14px 0;
+    border-radius: 10px;
+    border: 2px solid;
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: transform 0.1s, box-shadow 0.15s;
+    background: transparent;
+    outline: none;
+}
+
+.btn:hover {
+    transform: scale(1.04);
+}
+
+.btn:active {
+    transform: scale(0.97);
+}
+
+.btn-1v1 {
+    color: #fff;
+    border-color: rgba(255,255,255,0.4);
+}
+.btn-1v1:hover {
+    background: rgba(255,255,255,0.08);
+    box-shadow: 0 0 24px rgba(255,255,255,0.15);
+}
+
+.btn-vsai {
+    color: #60d4ff;
+    border-color: #3aafe0;
+}
+.btn-vsai:hover {
+    background: rgba(58,175,224,0.12);
+    box-shadow: 0 0 24px rgba(58,175,224,0.3);
+}
+
+.btn-vsai-hard {
+    color: #ff9944;
+    border-color: #e07030;
+}
+.btn-vsai-hard:hover {
+    background: rgba(224,112,48,0.12);
+    box-shadow: 0 0 24px rgba(224,112,48,0.3);
+}
+
+.btn-menu {
+    color: rgba(255,255,255,0.5);
+    border-color: rgba(255,255,255,0.2);
+}
+.btn-menu:hover {
+    background: rgba(255,255,255,0.05);
+}
+
+/* ── controls legend ─────────────────────────────────────────────────────── */
+.controls-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin-bottom: 10px;
+}
+
+.ctrl-panel {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 10px;
+    padding: 16px 20px;
+    min-width: 200px;
+}
+
+.ctrl-panel h3 {
+    font-size: 0.85rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+}
+
+.ctrl-panel.blue  h3 { color: #60d4ff; }
+.ctrl-panel.orange h3 { color: #ff9944; }
+
+.ctrl-panel p {
+    font-size: 0.82rem;
+    color: rgba(255,255,255,0.6);
+    line-height: 1.7;
+}
+
+.ctrl-panel span {
+    display: inline-block;
+    background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-family: monospace;
+    font-size: 0.78rem;
+    color: #fff;
+}
+
+/* ── goal flash ──────────────────────────────────────────────────────────── */
+#goal-flash {
+    display: none;
+    background: rgba(0,0,0,0.75);
+    border: 3px solid #fff;
+    border-radius: 16px;
+    padding: 30px 60px;
+    text-align: center;
+    animation: goalPop 0.3s cubic-bezier(0.17, 0.67, 0.42, 1.35);
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 25;
+}
+
+@keyframes goalPop {
+    from { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
+    to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+#goal-flash h1 {
+    font-size: 3.5rem;
+    font-weight: 900;
+    letter-spacing: 0.1em;
+}
+
+.goal-team {
+    font-size: 1.2rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    opacity: 0.85;
+    margin-top: 4px;
+}
+
+/* ── game over ───────────────────────────────────────────────────────────── */
+#over {
+    display: none;
+    background: rgba(0,0,0,0.85);
+    border: 3px solid #fff;
+    border-radius: 20px;
+    padding: 44px 80px;
+    text-align: center;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 25;
+    animation: goalPop 0.4s cubic-bezier(0.17, 0.67, 0.42, 1.35);
+}
+
+.winner-text {
+    font-size: 2.8rem;
+    font-weight: 900;
+    letter-spacing: 0.12em;
+}
+
+.final-score {
+    font-size: 3.5rem;
+    font-weight: 900;
+    opacity: 0.85;
+}
+
+/* ── hidden ──────────────────────────────────────────────────────────────── */
+.hidden { display: none !important; }

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HARRO – Hyper Soccer</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ── game canvas ──────────────────────────────────────────────────────── -->
+<canvas id="gameCanvas"></canvas>
+
+<!-- ── HUD (score + timer) ───────────────────────────────────────────────── -->
+<div id="hud" style="display:none">
+    <div id="scoreboard">
+        <span id="score-blue">0</span>
+        <span class="score-dash">–</span>
+        <span id="score-orange">0</span>
+        <span id="timer">5:00</span>
+    </div>
+</div>
+
+<!-- ── main menu ─────────────────────────────────────────────────────────── -->
+<div id="menu" class="overlay">
+    <h1 class="menu-logo">HARRO</h1>
+    <p  class="menu-sub">Hyper Soccer</p>
+
+    <div class="menu-buttons">
+        <button id="btn-1v1"      class="btn btn-1v1">2 Players – Local</button>
+        <button id="btn-vsai"     class="btn btn-vsai">VS AI – Medium</button>
+        <button id="btn-vsai-hard" class="btn btn-vsai-hard">VS AI – Hard</button>
+    </div>
+
+    <div class="controls-grid">
+        <div class="ctrl-panel blue">
+            <h3>🔵 Player 1 (Blue)</h3>
+            <p><span>W A S D</span> – Move</p>
+            <p><span>Shift</span> – Boost</p>
+            <p><span>Space</span> – Dash</p>
+        </div>
+        <div class="ctrl-panel orange">
+            <h3>🟠 Player 2 (Orange)</h3>
+            <p><span>↑ ← ↓ →</span> – Move</p>
+            <p><span>Ctrl</span> – Boost</p>
+            <p><span>Enter</span> – Dash</p>
+        </div>
+    </div>
+</div>
+
+<!-- ── goal flash ────────────────────────────────────────────────────────── -->
+<div id="goal-flash">
+    <h1>GOAL!</h1>
+    <p class="goal-team">BLUE SCORES!</p>
+</div>
+
+<!-- ── game over ─────────────────────────────────────────────────────────── -->
+<div id="over" style="display:none">
+    <p class="winner-text">BLUE WINS!</p>
+    <p class="final-score">3 – 1</p>
+    <button id="btn-menu" class="btn btn-menu" style="margin-top:16px;width:220px">
+        Main Menu
+    </button>
+</div>
+
+<script type="module" src="js/game.js"></script>
+</body>
+</html>
