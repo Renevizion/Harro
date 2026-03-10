@@ -1,0 +1,318 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #07090f;
+    font-family: 'Segoe UI', 'Arial', sans-serif;
+    color: #fff;
+    user-select: none;
+}
+
+/* ── Canvas fills the window ─────────────────────────────────────────────── */
+#gameCanvas {
+    display: block;
+    width:  100vw;
+    height: 100vh;
+}
+
+/* ── Crosshair ───────────────────────────────────────────────────────────── */
+#crosshair {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 24px;
+    height: 24px;
+    pointer-events: none;
+    z-index: 30;
+}
+.ch-h {
+    position: absolute;
+    top: 50%; left: 0;
+    width: 100%; height: 2px;
+    margin-top: -1px;
+    background: rgba(255,255,255,0.75);
+}
+.ch-v {
+    position: absolute;
+    left: 50%; top: 0;
+    height: 100%; width: 2px;
+    margin-left: -1px;
+    background: rgba(255,255,255,0.75);
+}
+
+/* ── HUD shell ───────────────────────────────────────────────────────────── */
+#hud {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    pointer-events: none;
+    z-index: 10;
+}
+
+/* ── Score ───────────────────────────────────────────────────────────────── */
+#scoreboard {
+    margin-top: 12px;
+    background: rgba(0,0,0,0.6);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 12px;
+    padding: 6px 26px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 220px;
+    justify-content: center;
+}
+
+#score-blue {
+    font-size: 2.1rem;
+    font-weight: 900;
+    color: #60d4ff;
+    text-shadow: 0 0 12px #3aafe0;
+    min-width: 34px;
+    text-align: right;
+}
+#score-orange {
+    font-size: 2.1rem;
+    font-weight: 900;
+    color: #ff9944;
+    text-shadow: 0 0 12px #e07030;
+    min-width: 34px;
+    text-align: left;
+}
+.score-dash {
+    font-size: 1.6rem;
+    font-weight: 700;
+    opacity: 0.45;
+}
+#timer {
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    background: rgba(0,0,0,0.35);
+    padding: 3px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.1);
+}
+
+/* ── Boost bar (bottom-centre) ───────────────────────────────────────────── */
+#boost-hud {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    pointer-events: none;
+}
+#boost-track {
+    width: 220px;
+    height: 12px;
+    background: rgba(0,0,0,0.55);
+    border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 6px;
+    overflow: hidden;
+}
+#boost-fill {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #e07030, #ff9944);
+    border-radius: 6px;
+    transition: width 0.05s linear;
+}
+#boost-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.55);
+}
+
+/* ── Click-to-play hint ──────────────────────────────────────────────────── */
+#click-to-play {
+    margin-top: 20px;
+    background: rgba(0,0,0,0.55);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 10px;
+    padding: 10px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    pointer-events: none;
+}
+.hint-sub {
+    font-size: 0.72rem;
+    font-weight: 400;
+    opacity: 0.5;
+    letter-spacing: 0.08em;
+}
+
+/* ── Overlays ────────────────────────────────────────────────────────────── */
+.overlay {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+}
+
+/* ── Main menu ───────────────────────────────────────────────────────────── */
+#menu {
+    background: radial-gradient(ellipse at center,
+        rgba(8,12,28,0.97) 0%, rgba(4,6,14,0.99) 100%);
+}
+
+.menu-logo {
+    font-size: 5rem;
+    font-weight: 900;
+    letter-spacing: 0.15em;
+    background: linear-gradient(135deg, #60d4ff 0%, #fff 40%, #ff9944 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 4px;
+}
+.menu-sub {
+    font-size: 1.05rem;
+    letter-spacing: 0.35em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.4);
+    margin-bottom: 34px;
+}
+
+.menu-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 280px;
+    margin-bottom: 40px;
+}
+
+.btn {
+    padding: 13px 0;
+    border-radius: 10px;
+    border: 2px solid;
+    font-size: 0.95rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    background: transparent;
+    outline: none;
+    transition: transform 0.1s, box-shadow 0.15s;
+    color: #fff;
+}
+.btn:hover  { transform: scale(1.04); }
+.btn:active { transform: scale(0.97); }
+
+.btn-vsai       { color: #60d4ff; border-color: #3aafe0; }
+.btn-vsai:hover { background: rgba(58,175,224,0.12);
+                  box-shadow: 0 0 24px rgba(58,175,224,0.3); }
+
+.btn-vsai-hard       { color: #ff9944; border-color: #e07030; }
+.btn-vsai-hard:hover { background: rgba(224,112,48,0.12);
+                       box-shadow: 0 0 24px rgba(224,112,48,0.3); }
+
+.btn-practice       { color: rgba(255,255,255,0.65); border-color: rgba(255,255,255,0.3); }
+.btn-practice:hover { background: rgba(255,255,255,0.06); }
+
+.btn-menu       { color: rgba(255,255,255,0.5); border-color: rgba(255,255,255,0.2); }
+.btn-menu:hover { background: rgba(255,255,255,0.05); }
+
+/* ── Controls legend ─────────────────────────────────────────────────────── */
+.controls-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+}
+.ctrl-panel {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 10px;
+    padding: 14px 18px;
+    min-width: 195px;
+}
+.ctrl-panel h3 {
+    font-size: 0.82rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    color: rgba(255,255,255,0.75);
+}
+.ctrl-panel p {
+    font-size: 0.8rem;
+    color: rgba(255,255,255,0.55);
+    line-height: 1.8;
+}
+.ctrl-panel span {
+    display: inline-block;
+    background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-family: monospace;
+    font-size: 0.75rem;
+    color: #fff;
+}
+
+/* ── Goal flash ──────────────────────────────────────────────────────────── */
+#goal-flash {
+    display: none;
+    position: fixed;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(0,0,0,0.78);
+    border: 3px solid #fff;
+    border-radius: 16px;
+    padding: 28px 56px;
+    text-align: center;
+    z-index: 25;
+    animation: popIn 0.3s cubic-bezier(0.17, 0.67, 0.42, 1.35);
+    flex-direction: column;
+    align-items: center;
+}
+#goal-flash h1 { font-size: 3.4rem; font-weight: 900; letter-spacing: 0.1em; }
+.goal-team     { font-size: 1.1rem; letter-spacing: 0.2em; text-transform: uppercase;
+                 opacity: 0.85; margin-top: 4px; }
+
+/* ── Game over ───────────────────────────────────────────────────────────── */
+#over {
+    display: none;
+    position: fixed;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(0,0,0,0.88);
+    border: 3px solid #fff;
+    border-radius: 20px;
+    padding: 42px 72px;
+    text-align: center;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    z-index: 25;
+    animation: popIn 0.4s cubic-bezier(0.17, 0.67, 0.42, 1.35);
+}
+.winner-text { font-size: 2.6rem; font-weight: 900; letter-spacing: 0.12em; }
+.final-score { font-size: 3.2rem; font-weight: 900; opacity: 0.82; }
+
+@keyframes popIn {
+    from { opacity: 0; transform: translate(-50%, -50%) scale(0.55); }
+    to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}

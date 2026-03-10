@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HARRO – 3D Hyper Soccer</title>
+    <link rel="stylesheet" href="style.css">
+
+    <!-- Three.js served locally (vendored, no npm required) -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "./lib/three.module.js"
+        }
+    }
+    </script>
+</head>
+<body>
+
+<!-- ── Three.js canvas (fills the viewport) ─────────────────────────────── -->
+<canvas id="gameCanvas"></canvas>
+
+<!-- ── Crosshair ────────────────────────────────────────────────────────── -->
+<div id="crosshair">
+    <span class="ch-h"></span>
+    <span class="ch-v"></span>
+</div>
+
+<!-- ── HUD ──────────────────────────────────────────────────────────────── -->
+<div id="hud" style="display:none">
+    <!-- Score bar -->
+    <div id="scoreboard">
+        <span id="score-blue">0</span>
+        <span class="score-dash">–</span>
+        <span id="score-orange">0</span>
+        <span id="timer">5:00</span>
+    </div>
+
+    <!-- Boost bar (bottom-centre) -->
+    <div id="boost-hud">
+        <div id="boost-track">
+            <div id="boost-fill"></div>
+        </div>
+        <span id="boost-label">BOOST <span id="boost-val">100</span></span>
+    </div>
+
+    <!-- Pointer-lock hint -->
+    <div id="click-to-play" style="display:none">
+        <p>Click to play</p>
+        <p class="hint-sub">Esc to unlock mouse</p>
+    </div>
+</div>
+
+<!-- ── Main menu ─────────────────────────────────────────────────────────── -->
+<div id="menu" class="overlay" style="display:none">
+    <h1 class="menu-logo">HARRO</h1>
+    <p  class="menu-sub">3-D Hyper Soccer</p>
+
+    <div class="menu-buttons">
+        <button id="btn-vsai"      class="btn btn-vsai">VS AI – Medium</button>
+        <button id="btn-vsai-hard" class="btn btn-vsai-hard">VS AI – Hard</button>
+        <button id="btn-practice"  class="btn btn-practice">Practice Mode</button>
+    </div>
+
+    <div class="controls-grid">
+        <div class="ctrl-panel">
+            <h3>🎮 Controls</h3>
+            <p><span>W A S D</span> Move</p>
+            <p><span>Mouse</span> Look around</p>
+            <p><span>Space</span> Jump / Aerial flip</p>
+            <p><span>Shift</span> Boost</p>
+            <p><span>Click</span> Lock mouse</p>
+            <p><span>Esc</span> Unlock mouse</p>
+        </div>
+        <div class="ctrl-panel">
+            <h3>⚽ Objective</h3>
+            <p>Run into the ball to kick it.</p>
+            <p>Score in the <span style="color:#ff9944">ORANGE</span> goal.</p>
+            <p>Defend your <span style="color:#60d4ff">BLUE</span> goal.</p>
+            <p>Use boost pads to refuel.</p>
+            <p>5 minutes · sudden-death OT.</p>
+        </div>
+    </div>
+</div>
+
+<!-- ── Goal flash ────────────────────────────────────────────────────────── -->
+<div id="goal-flash" style="display:none">
+    <h1>GOAL!</h1>
+    <p class="goal-team">BLUE SCORES!</p>
+</div>
+
+<!-- ── Game over ─────────────────────────────────────────────────────────── -->
+<div id="over" style="display:none">
+    <p class="winner-text">BLUE WINS!</p>
+    <p class="final-score">3 – 1</p>
+    <button id="btn-menu" class="btn btn-menu" style="margin-top:18px;width:240px">
+        Main Menu
+    </button>
+</div>
+
+<script type="module" src="js/game.js"></script>
+</body>
+</html>
