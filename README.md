@@ -1,48 +1,60 @@
-# HARRO – Hyper Soccer
+# HARRO – 3D Hyper Soccer
 
-A fast-paced, physics-driven browser soccer game inspired by **Rocket League** and **Nock**.
-Hit the ball into the opponent's goal using boost, dashes, and hyper movement — no downloads required.
+A **3D first-person** physics soccer game inspired by **Rocket League** and **Nock**.
+Boost, jump, flip, and slam the ball into the goal — all in first-person from inside a 3D arena.
+Built with **Three.js WebGL** — Three.js is vendored in `lib/` so the game works offline with zero dependencies or build steps.
 
 ## How to Play
 
-Open `index.html` in any modern browser (Chrome, Firefox, Edge, Safari).
+Open `index.html` in Chrome, Firefox, Edge, or Safari. No build step or internet required — Three.js is vendored in `lib/`.
 
 ### Game Modes
+
 | Mode | Description |
 |------|-------------|
-| **2 Players – Local** | Both players share the same keyboard |
-| **VS AI – Medium** | Single-player against a medium-difficulty AI |
-| **VS AI – Hard** | Single-player against an aggressive hard AI |
+| **VS AI – Medium** | Play against a rule-based AI opponent |
+| **VS AI – Hard** | Harder AI with ball prediction and faster reactions |
+| **Practice Mode** | No AI — free-kick the ball around the arena |
 
 ### Controls
 
-| Action | Player 1 (Blue) | Player 2 (Orange) |
-|--------|----------------|-------------------|
-| Move | `W A S D` | `↑ ← ↓ →` |
-| **Boost** | `Shift` | `Ctrl` |
-| **Dash** | `Space` | `Enter` |
+| Action | Key |
+|--------|-----|
+| **Move** | `W A S D` |
+| **Look** | Mouse (requires pointer lock — click canvas) |
+| **Jump** | `Space` (while on ground) |
+| **Aerial Flip** | `Space` (while in air — one per jump) |
+| **Boost** | `Shift` (drains fuel bar) |
+| **Unlock mouse** | `Esc` |
 
-### Mechanics
-- **Boost** – Drains your fuel bar for a massive speed burst. Pick up glowing pads to refuel.
-- **Dash** – A 2-second-cooldown instant burst in any direction; sends the ball flying if you hit it while dashing.
-- **Ball physics** – The ball carries momentum; the harder and faster you hit it, the further it flies.
-- **Boost pads** – Four large pads in the corners (full refuel) and five small pads across the field (+25 fuel).
+### Tips
 
-### Scoring
-- First team to score in the opponent's goal earns a point.
-- Match lasts **5 minutes**; if tied at the end, the game goes to **sudden-death overtime**.
+- **Run into the ball** to kick it — the faster you're moving, the harder it flies.
+- **Aerial flip** (`Space` in air) launches you forward and can spike the ball powerfully.
+- **Boost pads** glow on the floor — large corner pads (+100), small pads (+25).
+- **Blue goal** (your goal) is at the start; the **Orange goal** (AI's goal) is at the far end.
+- Match lasts **5 minutes**; tied score goes to sudden-death overtime.
 
-## Project Structure
+## Architecture
+
 ```
-index.html          – Entry point / HUD overlays
-style.css           – Dark neon theme
+index.html           – Entry point, Three.js importmap, HUD overlays
+style.css            – Dark neon theme, crosshair, FPS-style HUD
 js/
-  vec2.js           – 2D vector math
-  constants.js      – Tuning constants (speeds, sizes, colours)
-  input.js          – Keyboard input handler
-  particles.js      – Boost flames, dash burst, goal explosion
-  ball.js           – Ball entity + wall physics
-  player.js         – Player entity (movement, boost, dash)
-  ai.js             – Rule-based AI opponent
-  game.js           – Main game loop, states, collision, rendering
+  constants.js       – 3D arena / player / ball tuning constants
+  input.js           – Keyboard state + Pointer Lock mouse-look
+  ball.js            – 3D ball: gravity, drag, bouncing, goal detection
+  player.js          – First-person controller: WASD + jump + boost + aerial flip
+  ai.js              – Rule-based AI bot with visible capsule mesh
+  arena.js           – Three.js arena geometry, goals, lighting
+  game.js            – Renderer, game loop, collision, scoring, HUD
+  vec2.js            – (legacy 2D math library, unused)
 ```
+
+## Physics summary
+
+- **Gravity**: −32 units/s² for player, −26 units/s² for ball
+- **Jump**: 18 units/s upward impulse; one aerial flip per jump
+- **Boost**: 2.2× speed multiplier; dynamic FOV widening for speed sense
+- **Ball collision**: impulse-based sphere–sphere; approach speed determines kick power
+- **Wall bouncing**: restitution 0.62; floor rolling friction applied on each bounce

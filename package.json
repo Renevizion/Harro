@@ -1,0 +1,13 @@
+{
+  "name": "harro",
+  "version": "1.0.0",
+  "description": "3D first-person hyper soccer game (Rocket League / Nock inspired)",
+  "type": "module",
+  "scripts": {
+    "start": "npx serve ."
+  },
+  "dependencies": {
+    "three": "^0.160.0"
+  },
+  "license": "ISC"
+}

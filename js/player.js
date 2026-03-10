@@ -1,186 +1,153 @@
-import { Vec2 }  from './vec2.js';
-import { PLAYER, BALL, FIELD, GOAL, COL } from './constants.js';
+import * as THREE from 'three';
+import { PLAYER as PC, ARENA } from './constants.js';
 
 /**
- * A player entity.  Driven either by an Input object (human) or by the AI
- * controller (which writes into the same `controls` interface).
+ * First-person player controller.
  *
- * controls: { dir: {x,y}|null, boost: bool, dash: bool }
+ * Physics model:
+ *   - Ground movement: instant velocity set from WASD
+ *   - Air movement: reduced control strafing
+ *   - Gravity pulls player down unless grounded
+ *   - Jump: upward impulse when grounded (Space)
+ *   - Aerial flip: a second Space press in the air adds a forward burst
+ *   - Boost: multiplies speed; drains fuel; FOV widens
+ *   - Wall clamp: player cannot leave arena bounds
+ *
+ * The camera is managed externally (created in game.js) and stored here
+ * so player.update() can update its position + rotation each frame.
  */
 export class Player {
-    /**
-     * @param {number} team  0 = blue, 1 = orange
-     * @param {Vec2}   startPos
-     */
-    constructor(team, startPos) {
-        this.team     = team;
-        this.startPos = startPos.clone();
+    constructor() {
+        // World-space position of the eye (camera pivot)
+        this.pos  = new THREE.Vector3(0, PC.eyeHeight, -40);
+        this.vel  = new THREE.Vector3();
 
-        this.pos   = startPos.clone();
-        this.vel   = new Vec2();
-        this.angle = team === 0 ? 0 : Math.PI;  // face centre
-        this.radius = PLAYER.radius;
-        this.mass   = PLAYER.mass;
+        // Look angles — start facing down the field (positive Z toward orange goal)
+        this.yaw   = Math.PI;  // face +Z direction when spawned at z=-42
+        this.pitch = 0;
 
-        this.boost     = PLAYER.boostCapacity;
-        this.dashTimer = 0;   // remaining s of active dash
-        this.dashCD    = 0;   // remaining cooldown s
-
-        this.isDashing  = false;
+        // State
+        this.isGrounded = true;
+        this.hasDash    = false;  // one aerial flip per jump
+        this.boost      = PC.boostMax;
         this.isBoosting = false;
 
-        // Written each frame by human input or AI
-        this.controls = { dir: null, boost: false, dash: false };
+        this.camera = null; // set by game.js via setCamera()
     }
 
-    // ── main update ──────────────────────────────────────────────────────────
-    update(dt, particles) {
-        const ctrl = this.controls;
-        const color = this.team === 0 ? COL.blueGlow : COL.orangeGlow;
+    setCamera(cam) { this.camera = cam; }
 
-        // ── dash timer ────────────────────────────────────────────────────────
-        if (this.dashTimer > 0) {
-            this.dashTimer -= dt;
-            if (this.dashTimer <= 0) {
-                this.dashTimer = 0;
-                this.isDashing = false;
+    update(dt, input) {
+        // ── Mouse look ────────────────────────────────────────────────────────
+        const { dx, dy } = input.consumeMouse();
+        this.yaw   -= dx * 0.002;
+        this.pitch  = Math.max(-1.55, Math.min(1.55, this.pitch - dy * 0.002));
+
+        // ── Movement direction (yaw only — no pitch-tilt while walking) ───────
+        const sinY = Math.sin(this.yaw), cosY = Math.cos(this.yaw);
+        const fwdX = -sinY, fwdZ = -cosY;
+        const rtX  =  cosY, rtZ  = -sinY;
+
+        let mx = 0, mz = 0;
+        if (input.forward)  { mx += fwdX; mz += fwdZ; }
+        if (input.backward) { mx -= fwdX; mz -= fwdZ; }
+        if (input.left)     { mx -= rtX;  mz -= rtZ;  }
+        if (input.right)    { mx += rtX;  mz += rtZ;  }
+        const mlen = Math.sqrt(mx * mx + mz * mz);
+        if (mlen > 0) { mx /= mlen; mz /= mlen; }
+
+        // ── Boost ─────────────────────────────────────────────────────────────
+        const boosting = input.boost && this.boost > 0;
+        this.isBoosting = boosting;
+        if (boosting) this.boost = Math.max(0, this.boost - PC.boostDrain * dt);
+        else          this.boost = Math.min(PC.boostMax,   this.boost + PC.boostRegen * dt);
+
+        const speed = boosting ? PC.moveSpeed * PC.boostMult : PC.moveSpeed;
+
+        // ── Apply horizontal velocity ─────────────────────────────────────────
+        if (this.isGrounded) {
+            this.vel.x = mx * speed;
+            this.vel.z = mz * speed;
+        } else {
+            this.vel.x += mx * speed * PC.airControl * dt * 10;
+            this.vel.z += mz * speed * PC.airControl * dt * 10;
+            const hspd = Math.sqrt(this.vel.x * this.vel.x + this.vel.z * this.vel.z);
+            const maxH = speed * 1.3;
+            if (hspd > maxH) {
+                this.vel.x = (this.vel.x / hspd) * maxH;
+                this.vel.z = (this.vel.z / hspd) * maxH;
             }
         }
-        if (this.dashCD > 0) this.dashCD -= dt;
 
-        // ── activate dash ─────────────────────────────────────────────────────
-        if (ctrl.dash && this.dashCD <= 0 && !this.isDashing) {
-            this.isDashing = true;
-            this.dashTimer = PLAYER.dashDuration;
-            this.dashCD    = PLAYER.dashCooldown;
-
-            const dir = ctrl.dir
-                ? new Vec2(ctrl.dir.x, ctrl.dir.y)
-                : Vec2.fromAngle(this.angle);
-
-            this.vel.addSelf(dir.mul(PLAYER.dashImpulse));
-            particles.emitDash(this.pos.x, this.pos.y, dir.angle(), color);
+        // ── Jump / aerial flip ────────────────────────────────────────────────
+        if (input.jump) {
+            if (this.isGrounded) {
+                this.vel.y      = PC.jumpForce;
+                this.isGrounded = false;
+                this.hasDash    = true;
+            } else if (this.hasDash) {
+                // Aerial flip — burst in movement direction (or forward if idle)
+                const flipX = mlen > 0 ? mx : fwdX;
+                const flipZ = mlen > 0 ? mz : fwdZ;
+                this.vel.x  += flipX * PC.dashForce;
+                this.vel.z  += flipZ * PC.dashForce;
+                this.vel.y   = PC.jumpForce * 0.45;
+                this.hasDash = false;
+            }
         }
 
-        // ── movement ──────────────────────────────────────────────────────────
-        const boosting = ctrl.boost && this.boost > 0 && !this.isDashing;
-        this.isBoosting = boosting;
+        // ── Gravity ───────────────────────────────────────────────────────────
+        if (!this.isGrounded) this.vel.y += PC.gravity * dt;
 
-        if (ctrl.dir) {
-            const dir = new Vec2(ctrl.dir.x, ctrl.dir.y);
-            // face movement direction
-            this.angle = dir.angle();
+        // ── Integrate ─────────────────────────────────────────────────────────
+        this.pos.addScaledVector(this.vel, dt);
 
-            const accel = PLAYER.accel;
-            this.vel.addSelf(dir.mul(accel * dt));
+        // ── Ground collision ──────────────────────────────────────────────────
+        if (this.pos.y <= PC.eyeHeight) {
+            this.pos.y      = PC.eyeHeight;
+            if (this.vel.y < 0) this.vel.y = 0;
+            this.isGrounded = true;
         }
 
-        // boost extra push
-        if (boosting && ctrl.dir) {
-            const dir = new Vec2(ctrl.dir.x, ctrl.dir.y);
-            this.vel.addSelf(dir.mul(PLAYER.accel * 0.8 * dt));
-            this.boost = Math.max(0, this.boost - PLAYER.boostDrain * dt);
-            particles.emitBoost(this.pos.x, this.pos.y, this.angle, color);
+        // ── Ceiling ───────────────────────────────────────────────────────────
+        const ceilY = ARENA.height - 0.5;
+        if (this.pos.y > ceilY) { this.pos.y = ceilY; if (this.vel.y > 0) this.vel.y = 0; }
+
+        // ── Wall clamp ────────────────────────────────────────────────────────
+        const hw = ARENA.halfWidth  - PC.radius;
+        const hl = ARENA.halfLength - PC.radius;
+        if (this.pos.x < -hw) { this.pos.x = -hw; this.vel.x = 0; }
+        if (this.pos.x >  hw) { this.pos.x =  hw; this.vel.x = 0; }
+        if (this.pos.z < -hl) { this.pos.z = -hl; this.vel.z = 0; }
+        if (this.pos.z >  hl) { this.pos.z =  hl; this.vel.z = 0; }
+
+        // ── Update camera ─────────────────────────────────────────────────────
+        if (this.camera) {
+            this.camera.position.copy(this.pos);
+            this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+
+            // Dynamic FOV: widens while boosting
+            const targetFov = boosting ? PC.fovBoost : PC.fovNormal;
+            this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 8);
+            this.camera.updateProjectionMatrix();
         }
-
-        // boost regen when not using boost
-        if (!boosting && this.boost < PLAYER.boostCapacity) {
-            this.boost = Math.min(PLAYER.boostCapacity,
-                                  this.boost + PLAYER.boostRegen * dt);
-        }
-
-        // friction
-        const fric = boosting ? PLAYER.boostFriction : PLAYER.friction;
-        this.vel.mulSelf(Math.pow(fric, dt * 60));
-
-        // speed cap
-        const maxSpd = boosting ? PLAYER.boostSpeed
-                     : this.isDashing ? PLAYER.dashImpulse * 1.1
-                     : PLAYER.maxSpeed;
-        this.vel.limitSelf(maxSpd);
-
-        // integrate
-        this.pos.x += this.vel.x * dt;
-        this.pos.y += this.vel.y * dt;
-
-        this._wallClamp();
-
-        // reset dash flag for next frame
-        this.controls.dash = false;
     }
 
-    _wallClamp() {
-        const r = this.radius;
-        const fx = FIELD.x, fy = FIELD.y, fw = FIELD.w, fh = FIELD.h;
-
-        if (this.pos.x - r < fx) { this.pos.x = fx + r; this.vel.x = Math.abs(this.vel.x) * 0.4; }
-        if (this.pos.x + r > fx + fw) { this.pos.x = fx + fw - r; this.vel.x = -Math.abs(this.vel.x) * 0.4; }
-        if (this.pos.y - r < fy) { this.pos.y = fy + r; this.vel.y = Math.abs(this.vel.y) * 0.4; }
-        if (this.pos.y + r > fy + fh) { this.pos.y = fy + fh - r; this.vel.y = -Math.abs(this.vel.y) * 0.4; }
-    }
-
-    reset() {
-        this.pos   = this.startPos.clone();
-        this.vel.set(0, 0);
-        this.angle  = this.team === 0 ? 0 : Math.PI;
-        this.boost  = PLAYER.boostCapacity;
-        this.dashCD = 0;
-        this.dashTimer = 0;
-        this.isDashing  = false;
+    reset(spawnZ = -42) {
+        this.pos.set(0, PC.eyeHeight, spawnZ);
+        this.vel.set(0, 0, 0);
+        // Spawn facing the opposite end (toward positive Z when at negative Z end)
+        this.yaw        = spawnZ < 0 ? Math.PI : 0;
+        this.pitch      = 0;
+        this.boost      = PC.boostMax;
+        this.isGrounded = true;
+        this.hasDash    = false;
         this.isBoosting = false;
-    }
-
-    // ── draw ─────────────────────────────────────────────────────────────────
-    draw(ctx) {
-        const { x, y } = this.pos;
-        const r = this.radius;
-        const col  = this.team === 0 ? COL.blue   : COL.orange;
-        const glow = this.team === 0 ? COL.blueGlow : COL.orangeGlow;
-        const dark = this.team === 0 ? COL.blueDark : COL.orangeDark;
-
-        // glow ring
-        const glowR = this.isBoosting ? r + 14 : r + 7;
-        const grd = ctx.createRadialGradient(x, y, r * 0.6, x, y, glowR);
-        grd.addColorStop(0, glow);
-        grd.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.beginPath();
-        ctx.arc(x, y, glowR, 0, Math.PI * 2);
-        ctx.fillStyle = grd;
-        ctx.fill();
-
-        // body
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fillStyle = col;
-        ctx.fill();
-
-        // edge
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.strokeStyle = glow;
-        ctx.lineWidth = this.isBoosting ? 3.5 : 2;
-        ctx.stroke();
-
-        // direction pip
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(this.angle);
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(r * 0.6, 0, 5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
-        // dash cooldown arc
-        if (this.dashCD > 0) {
-            const frac = 1 - this.dashCD / PLAYER.dashCooldown;
-            ctx.beginPath();
-            ctx.arc(x, y, r + 5, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
-            ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-            ctx.lineWidth = 2;
-            ctx.stroke();
+        if (this.camera) {
+            this.camera.position.copy(this.pos);
+            this.camera.rotation.set(0, this.yaw, 0, 'YXZ');
+            this.camera.fov = PC.fovNormal;
+            this.camera.updateProjectionMatrix();
         }
     }
-
-
 }

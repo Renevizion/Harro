@@ -1,159 +1,160 @@
-import { Vec2 }  from './vec2.js';
-import { BALL, FIELD, GOAL, COL } from './constants.js';
+import * as THREE from 'three';
+import { BALL as BC, ARENA, GOAL } from './constants.js';
 
 /**
- * The ball – a physics circle with drag, wall bouncing, and goal detection.
+ * The soccer ball — a Three.js sphere with custom gravity, drag,
+ * wall/ceiling/floor bouncing, and goal-line detection.
  */
 export class Ball {
-    constructor() {
-        this.pos = new Vec2();
-        this.vel = new Vec2();
-        this.radius = BALL.radius;
-        this.mass   = BALL.mass;
-        this.angle  = 0;         // visual spin
-        this.spin   = 0;         // angular velocity (visual only)
+    constructor(scene) {
+        this.pos = new THREE.Vector3();
+        this.vel = new THREE.Vector3();
+
+        // ── visual mesh ────────────────────────────────────────────────────────
+        const geo = new THREE.SphereGeometry(BC.radius, 32, 32);
+        const mat = new THREE.MeshStandardMaterial({
+            color:             0xffffff,
+            roughness:         0.25,
+            metalness:         0.05,
+            emissive:          new THREE.Color(0x333333),
+            emissiveIntensity: 0.4,
+        });
+        this.mesh = new THREE.Mesh(geo, mat);
+        this.mesh.castShadow    = true;
+        this.mesh.receiveShadow = false;
+        scene.add(this.mesh);
+
+        // Soft point light that trails the ball — pulses with speed
+        this.light = new THREE.PointLight(0xffffff, 0, 20);
+        scene.add(this.light);
+
+        // Shadow blob on the floor
+        const shadowGeo = new THREE.CircleGeometry(BC.radius * 0.9, 20);
+        const shadowMat = new THREE.MeshBasicMaterial({
+            color:       0x000000,
+            transparent: true,
+            opacity:     0.35,
+            depthWrite:  false,
+        });
+        this.shadowBlob = new THREE.Mesh(shadowGeo, shadowMat);
+        this.shadowBlob.rotation.x = -Math.PI / 2;
+        this.shadowBlob.position.y = 0.02;
+        scene.add(this.shadowBlob);
+
         this.reset();
     }
 
     reset() {
-        this.pos.set(
-            FIELD.x + FIELD.w / 2,
-            FIELD.y + FIELD.h / 2,
-        );
-        this.vel.set(0, 0);
-        this.spin = 0;
+        this.pos.set(0, BC.radius + 0.05, 0);
+        this.vel.set(0, 0, 0);
+        this._sync();
     }
 
-    /** Kick off with a random gentle velocity after a goal. */
     kickoff() {
-        const angle = (Math.random() < 0.5 ? -1 : 1) * (0.3 + Math.random() * 0.4);
-        const dir   = Math.random() < 0.5 ? 1 : -1;
-        this.vel.set(Math.cos(angle) * 200 * dir, Math.sin(angle) * 200);
+        const side  = Math.random() < 0.5 ? 1 : -1;
+        const angle = (Math.random() - 0.5) * 0.5;
+        this.vel.set(
+            Math.sin(angle) * 14 * side,
+            4,
+            Math.cos(angle) * 28 * side,
+        );
     }
 
     update(dt) {
-        // drag
-        this.vel.mulSelf(Math.pow(BALL.drag, dt * 60));
-        this.vel.limitSelf(BALL.maxSpeed);
+        // Gravity
+        this.vel.y += BC.gravity * dt;
 
-        // integrate
-        this.pos.x += this.vel.x * dt;
-        this.pos.y += this.vel.y * dt;
+        // Drag
+        this.vel.multiplyScalar(Math.pow(BC.drag, dt * 60));
+        this.vel.clampLength(0, BC.maxSpeed);
 
-        // visual spin decays
-        this.spin *= 0.96;
-        this.angle += this.spin * dt;
+        // Integrate
+        this.pos.addScaledVector(this.vel, dt);
+
+        // Visual spin
+        const sp = this.vel.length();
+        this.mesh.rotation.x += this.vel.z * 0.28 * dt;
+        this.mesh.rotation.z -= this.vel.x * 0.28 * dt;
 
         this._wallCollide();
+        this._sync();
     }
 
     _wallCollide() {
-        const fx = FIELD.x, fy = FIELD.y, fw = FIELD.w, fh = FIELD.h;
-        const r  = this.radius;
-        const goalTop    = fy + fh / 2 - GOAL.height / 2;
-        const goalBottom = fy + fh / 2 + GOAL.height / 2;
-        const restitution = BALL.wallRestitution;
+        const r    = BC.radius;
+        const rest = BC.restitution;
 
-        // ── left wall ────────────────────────────────────────────────────────
-        const inGoalY = this.pos.y >= goalTop && this.pos.y <= goalBottom;
-        if (this.pos.x - r < fx) {
-            if (!inGoalY) {
-                this.pos.x = fx + r;
-                this.vel.x = Math.abs(this.vel.x) * restitution;
-                this.spin = this.vel.y * 0.05;
+        // Floor
+        if (this.pos.y < r) {
+            this.pos.y = r;
+            if (this.vel.y < 0) this.vel.y = -this.vel.y * rest;
+            this.vel.x *= 0.97;
+            this.vel.z *= 0.97;
+        }
+
+        // Ceiling
+        if (this.pos.y > ARENA.height - r) {
+            this.pos.y = ARENA.height - r;
+            if (this.vel.y > 0) this.vel.y = -this.vel.y * rest;
+        }
+
+        // Side walls (X)
+        const hw = ARENA.halfWidth - r;
+        if (this.pos.x < -hw) { this.pos.x = -hw; if (this.vel.x < 0) this.vel.x = -this.vel.x * rest; }
+        if (this.pos.x >  hw) { this.pos.x =  hw; if (this.vel.x > 0) this.vel.x = -this.vel.x * rest; }
+
+        // End walls (Z) — with goal-mouth cutout
+        const hl      = ARENA.halfLength - r;
+        const inGoalX = Math.abs(this.pos.x) < GOAL.halfWidth;
+        const inGoalY = this.pos.y           < GOAL.height;
+
+        if (this.pos.z < -hl) {
+            if (!(inGoalX && inGoalY)) {
+                this.pos.z = -hl;
+                if (this.vel.z < 0) this.vel.z = -this.vel.z * rest;
+            }
+        }
+        if (this.pos.z > hl) {
+            if (!(inGoalX && inGoalY)) {
+                this.pos.z = hl;
+                if (this.vel.z > 0) this.vel.z = -this.vel.z * rest;
             }
         }
 
-        // ── right wall ───────────────────────────────────────────────────────
-        if (this.pos.x + r > fx + fw) {
-            if (!inGoalY) {
-                this.pos.x = fx + fw - r;
-                this.vel.x = -Math.abs(this.vel.x) * restitution;
-                this.spin = this.vel.y * 0.05;
-            }
-        }
-
-        // ── top wall ──────────────────────────────────────────────────────────
-        if (this.pos.y - r < fy) {
-            this.pos.y = fy + r;
-            this.vel.y = Math.abs(this.vel.y) * restitution;
-            this.spin  = this.vel.x * 0.05;
-        }
-
-        // ── bottom wall ───────────────────────────────────────────────────────
-        if (this.pos.y + r > fy + fh) {
-            this.pos.y = fy + fh - r;
-            this.vel.y = -Math.abs(this.vel.y) * restitution;
-            this.spin  = this.vel.x * 0.05;
-        }
-
-        // ── goal back walls ───────────────────────────────────────────────────
-        // Left goal: ball x range  [fx - GOAL.depth, fx]
-        const leftGoalX = fx - GOAL.depth;
-        if (this.pos.x - r < leftGoalX && inGoalY) {
-            this.pos.x = leftGoalX + r;
-            this.vel.x = Math.abs(this.vel.x) * restitution;
-        }
-        const rightGoalX = fx + fw + GOAL.depth;
-        if (this.pos.x + r > rightGoalX && inGoalY) {
-            this.pos.x = rightGoalX - r;
-            this.vel.x = -Math.abs(this.vel.x) * restitution;
-        }
+        // Goal back walls
+        const goalBackZ = ARENA.halfLength + GOAL.depth - r;
+        if (this.pos.z < -goalBackZ) { this.pos.z = -goalBackZ; if (this.vel.z < 0) this.vel.z = -this.vel.z * rest; }
+        if (this.pos.z >  goalBackZ) { this.pos.z =  goalBackZ; if (this.vel.z > 0) this.vel.z = -this.vel.z * rest; }
     }
 
     /**
-     * Returns 0 (left goal scored), 1 (right goal scored), or -1 (no goal).
-     * A goal is scored when the ball's centre passes the goal line.
+     * Returns:
+     *   0  – ball entered the BLUE goal (negative-Z end)   → orange scores
+     *   1  – ball entered the ORANGE goal (positive-Z end) → blue scores
+     *  -1  – no goal
      */
     checkGoal() {
-        const fx = FIELD.x, fy = FIELD.y, fh = FIELD.h;
-        const goalTop    = fy + fh / 2 - GOAL.height / 2;
-        const goalBottom = fy + fh / 2 + GOAL.height / 2;
-        const inGoalY = this.pos.y >= goalTop && this.pos.y <= goalBottom;
-
-        if (!inGoalY) return -1;
-
-        // fully inside left goal
-        if (this.pos.x < fx - 5) return 0;
-        // fully inside right goal
-        if (this.pos.x > fx + FIELD.w + 5) return 1;
-
+        const inGoalX = Math.abs(this.pos.x) < GOAL.halfWidth;
+        const inGoalY = this.pos.y           < GOAL.height;
+        if (!inGoalX || !inGoalY) return -1;
+        if (this.pos.z < -ARENA.halfLength) return 0;
+        if (this.pos.z >  ARENA.halfLength) return 1;
         return -1;
     }
 
-    draw(ctx) {
-        const { x, y } = this.pos;
-        const r = this.radius;
-        const speed = this.vel.length();
+    _sync() {
+        this.mesh.position.copy(this.pos);
 
-        // glow
-        const glowSize = 10 + Math.min(20, speed / 50);
-        const grd = ctx.createRadialGradient(x, y, r * 0.3, x, y, r + glowSize);
-        grd.addColorStop(0, COL.ballGlow);
-        grd.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.beginPath();
-        ctx.arc(x, y, r + glowSize, 0, Math.PI * 2);
-        ctx.fillStyle = grd;
-        ctx.fill();
+        // Trailing light intensity scales with speed
+        const sp = this.vel.length();
+        this.light.position.copy(this.pos);
+        this.light.intensity = Math.min(3, sp / 20);
 
-        // body
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fillStyle = COL.ball;
-        ctx.fill();
-
-        // seam (rotates with spin)
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(this.angle);
-        ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 0.8, -0.8, 0.8);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 0.8, Math.PI - 0.8, Math.PI + 0.8);
-        ctx.stroke();
-        ctx.restore();
+        // Shadow blob fades as ball rises
+        const h = Math.max(0, this.pos.y - BC.radius);
+        this.shadowBlob.material.opacity = Math.max(0, 0.35 * (1 - h / 18));
+        this.shadowBlob.position.x = this.pos.x;
+        this.shadowBlob.position.z = this.pos.z;
     }
 }
+

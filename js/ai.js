@@ -1,116 +1,163 @@
-import { Vec2 }  from './vec2.js';
-import { FIELD, GOAL, PLAYER } from './constants.js';
-
-const STATES = { DEFEND: 0, ATTACK: 1, CHASE: 2, CLEAR: 3 };
+import * as THREE from 'three';
+import { PLAYER as PC, BALL as BC, ARENA } from './constants.js';
 
 /**
- * Rule-based AI controller.
- * Each frame it sets `player.controls` based on ball position / velocity.
+ * AI opponent — visible as a coloured capsule mesh.
  *
- * Difficulty levels:
- *   0 = easy   (slow reaction, no boost)
- *   1 = medium  (moderate)
- *   2 = hard    (aggressive, good aiming)
+ * Difficulty:
+ *   1 = medium  (slower reactions, no prediction)
+ *   2 = hard    (faster reactions, ball prediction, better aim)
  */
-export class AI {
-    constructor(player, difficulty = 1) {
-        this.player     = player;
+export class AIBot {
+    constructor(scene, team = 1, difficulty = 1) {
+        this.team       = team;
         this.difficulty = difficulty;
-        this.state      = STATES.DEFEND;
-        this.thinkTimer = 0;
-        this.targetPos  = new Vec2();
+
+        const spawnZ = team === 0 ? -42 : 42;
+        this.pos        = new THREE.Vector3(0, PC.eyeHeight, spawnZ);
+        this.vel        = new THREE.Vector3();
+        this.isGrounded = true;
+
+        this._state      = 'chase';
+        this._stateTimer = 0;
+        this._target     = new THREE.Vector3();
+
+        // ── Visual capsule mesh ────────────────────────────────────────────────
+        // CapsuleGeometry(radius, length, capSegments, radialSegments)
+        const capRadius = PC.radius * 0.85;
+        const capLen    = PC.height - capRadius * 2;
+        const geo = new THREE.CapsuleGeometry(capRadius, Math.max(0.1, capLen), 4, 8);
+        const teamCol = team === 0 ? 0x3aafe0 : 0xe07030;
+        const mat = new THREE.MeshStandardMaterial({
+            color:             teamCol,
+            emissive:          new THREE.Color(teamCol),
+            emissiveIntensity: 0.35,
+            roughness:         0.4,
+        });
+        this.mesh = new THREE.Mesh(geo, mat);
+        this.mesh.castShadow = true;
+        scene.add(this.mesh);
+
+        // Glow light so player can spot the AI across the arena
+        this.light = new THREE.PointLight(teamCol, 1.8, 12);
+        scene.add(this.light);
     }
 
-    update(dt, ball, oppPlayer) {
-        this.thinkTimer -= dt;
+    update(dt, ball, playerPos) {
+        this._stateTimer -= dt;
 
-        const ball_pos = ball.pos;
-        const pl_pos   = this.player.pos;
-
-        // ── field geometry ────────────────────────────────────────────────────
-        const fx = FIELD.x, fy = FIELD.y, fw = FIELD.w, fh = FIELD.h;
-        const fieldCenterX = fx + fw / 2;
-        const fieldCenterY = fy + fh / 2;
-
-        // orange (team 1) defends the right goal → attack left goal
-        const ownGoalX    = this.player.team === 0 ? fx                : fx + fw;
-        const attackGoalX = this.player.team === 0 ? fx + fw           : fx;
-        const attackGoalY = fieldCenterY;
-
-        // ── decide state ───────────────────────────────────────────────────────
-        if (this.thinkTimer <= 0) {
-            this.thinkTimer = this.difficulty === 2 ? 0.05
-                            : this.difficulty === 1 ? 0.12
-                            :                         0.22;
-
-            const distBallToOwnGoal = Math.abs(ball_pos.x - ownGoalX);
-            const distPlToBall      = pl_pos.dist(ball_pos);
-            const ballMovingToGoal  = this.player.team === 0
-                ? ball.vel.x < -50 : ball.vel.x > 50;
-
-            if (distBallToOwnGoal < 280 || ballMovingToGoal) {
-                this.state = STATES.DEFEND;
-            } else if (distPlToBall < 120 && Math.abs(ball_pos.x - attackGoalX) < 500) {
-                this.state = STATES.ATTACK;
-            } else {
-                this.state = STATES.CHASE;
-            }
+        // Periodically re-evaluate state
+        if (this._stateTimer <= 0) {
+            this._stateTimer = this.difficulty >= 2 ? 0.08 : 0.20;
+            this._pickState(ball, playerPos);
         }
 
-        // ── compute target ────────────────────────────────────────────────────
-        let target = null;
-        let wantBoost = false;
-        let wantDash  = false;
+        this._steerToTarget(dt, ball);
+        this._physics(dt);
+        this._syncMesh();
+    }
 
-        const predictDt = this.difficulty === 2 ? 0.4
-                        : this.difficulty === 1 ? 0.2
-                        :                         0.1;
-        // simple linear prediction of ball pos
-        const predBall = ball_pos.add(ball.vel.mul(predictDt));
+    _pickState(ball, playerPos) {
+        const ownGoalZ  = this.team === 0 ? -ARENA.halfLength : ARENA.halfLength;
+        const meToBall  = this.pos.distanceTo(ball.pos);
+        const ballToOwn = Math.abs(ball.pos.z - ownGoalZ);
 
-        if (this.state === STATES.DEFEND) {
-            // position between ball and own goal
-            const gx = ownGoalX + (this.player.team === 0 ? 80 : -80);
-            const gy = clamp(ball_pos.y, fy + 60, fy + fh - 60);
-            target = new Vec2(gx, gy);
-            wantBoost = pl_pos.dist(ball_pos) > 200 && this.difficulty > 0;
-        } else if (this.state === STATES.ATTACK) {
-            // aim for a spot behind the ball along the shooting line
-            const shootDir = new Vec2(attackGoalX - predBall.x, attackGoalY - predBall.y).normalize();
-            const approachDist = 55 + this.player.radius;
-            target = predBall.sub(shootDir.mul(approachDist));
-            wantBoost = true;
-
-            const distToApproach = pl_pos.dist(target);
-            if (distToApproach < 30 && this.difficulty >= 1) wantDash = true;
-        } else { // CHASE
-            target = predBall.clone();
-            wantBoost = pl_pos.dist(predBall) > 300 && this.difficulty > 0;
+        if (ballToOwn < 38) {
+            this._state = 'defend';
+        } else if (meToBall < 22) {
+            this._state = 'attack';
+        } else {
+            this._state = 'chase';
         }
 
-        // ── steer toward target ───────────────────────────────────────────────
-        const toTarget = target.sub(pl_pos);
+        const predTime = this.difficulty >= 2 ? 0.5 : 0.18;
+        const pred = ball.pos.clone().addScaledVector(ball.vel, predTime);
+
+        const atkGoalZ = this.team === 0 ? ARENA.halfLength : -ARENA.halfLength;
+
+        if (this._state === 'chase') {
+            this._target.copy(pred);
+        } else if (this._state === 'attack') {
+            // Approach ball from the side opposite the attack goal
+            const toGoal = new THREE.Vector3(0, 0, atkGoalZ - pred.z).normalize();
+            this._target.copy(pred).addScaledVector(toGoal, -(BC.radius + PC.radius + 1.5));
+        } else {
+            // Defend: get between ball and own goal, slightly to the goal side
+            this._target.set(
+                pred.x * 0.4,
+                PC.eyeHeight,
+                ownGoalZ * 0.55 + pred.z * 0.45,
+            );
+        }
+        this._target.y = PC.eyeHeight;
+    }
+
+    _steerToTarget(dt, ball) {
+        const toTarget = new THREE.Vector3().subVectors(this._target, this.pos);
+        toTarget.y = 0;
         const dist = toTarget.length();
 
-        let dir = null;
-        if (dist > 8) {
-            dir = { x: toTarget.x / dist, y: toTarget.y / dist };
+        if (dist < 1.5) {
+            if (this.isGrounded) { this.vel.x *= 0.6; this.vel.z *= 0.6; }
+            return;
         }
 
-        // jitter for easy mode
-        if (this.difficulty === 0 && dir) {
-            dir.x += (Math.random() - 0.5) * 0.4;
-            dir.y += (Math.random() - 0.5) * 0.4;
-            const l = Math.hypot(dir.x, dir.y);
-            if (l > 0) { dir.x /= l; dir.y /= l; }
-            wantBoost = false;
+        toTarget.normalize();
+        const speed = PC.moveSpeed * (this.difficulty >= 2 ? 1.12 : 0.92);
+
+        if (this.isGrounded) {
+            this.vel.x = toTarget.x * speed;
+            this.vel.z = toTarget.z * speed;
+        } else {
+            this.vel.x += toTarget.x * speed * 0.25 * dt * 20;
+            this.vel.z += toTarget.z * speed * 0.25 * dt * 20;
         }
 
-        // ── write controls ────────────────────────────────────────────────────
-        this.player.controls.dir   = dist > 8 ? dir : null;
-        this.player.controls.boost = wantBoost && this.player.boost > 0;
-        this.player.controls.dash  = wantDash;
+        // Jitter for easy mode
+        if (this.difficulty === 1 && Math.random() < 0.08) {
+            this.vel.x += (Math.random() - 0.5) * 5;
+            this.vel.z += (Math.random() - 0.5) * 5;
+        }
+
+        // Jump to intercept aerial balls
+        if (this.isGrounded && ball.pos.y > 7 && this.pos.distanceTo(ball.pos) < 20) {
+            if (Math.random() < (this.difficulty >= 2 ? 0.5 : 0.2)) {
+                this.vel.y      = PC.jumpForce;
+                this.isGrounded = false;
+            }
+        }
+    }
+
+    _physics(dt) {
+        if (!this.isGrounded) this.vel.y += PC.gravity * dt;
+
+        this.pos.addScaledVector(this.vel, dt);
+
+        if (this.pos.y <= PC.eyeHeight) {
+            this.pos.y = PC.eyeHeight;
+            if (this.vel.y < 0) this.vel.y = 0;
+            this.isGrounded = true;
+        }
+
+        const hw = ARENA.halfWidth  - PC.radius;
+        const hl = ARENA.halfLength - PC.radius;
+        if (this.pos.x < -hw) { this.pos.x = -hw; this.vel.x = 0; }
+        if (this.pos.x >  hw) { this.pos.x =  hw; this.vel.x = 0; }
+        if (this.pos.z < -hl) { this.pos.z = -hl; this.vel.z = 0; }
+        if (this.pos.z >  hl) { this.pos.z =  hl; this.vel.z = 0; }
+    }
+
+    _syncMesh() {
+        // Mesh origin is at centre of capsule; player.pos is at eye level
+        const meshY = this.pos.y - PC.eyeHeight + PC.height * 0.5;
+        this.mesh.position.set(this.pos.x, meshY, this.pos.z);
+        this.light.position.set(this.pos.x, this.pos.y + 0.5, this.pos.z);
+    }
+
+    reset() {
+        const spawnZ = this.team === 0 ? -42 : 42;
+        this.pos.set(0, PC.eyeHeight, spawnZ);
+        this.vel.set(0, 0, 0);
+        this.isGrounded = true;
     }
 }
-
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
